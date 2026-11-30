@@ -97,6 +97,11 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .iconbtn .dots{position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;border:2px solid var(--bg);background:var(--yellow)}
 .iconbtn .dots.err{background:#EF4444}
 .pend{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--yellow);margin-left:6px;vertical-align:middle}
+.dwrap{position:relative;display:block;min-width:0}
+.dwrap input[data-date]{padding-right:40px;font-variant-numeric:tabular-nums}
+.dwrap .dcal{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer;border-radius:7px}
+.dwrap .dcal:hover{color:var(--fg);background:rgba(255,255,255,.06)}
+.dwrap .dpick{position:absolute;right:4px;bottom:0;width:32px;height:1px;opacity:0;pointer-events:none;padding:0;border:0}
 tr.dayrow td{background:rgba(255,255,255,.035);font-weight:600}
 tr.dayrow td small{font-weight:400}
 
@@ -462,7 +467,21 @@ const thisMonth = () => today().slice(0,7);
 const daysIn = m => { const [y,mm]=m.split("-").map(Number); return new Date(y,mm,0).getDate(); };
 const prevMonth = m => { let [y,mm]=m.split("-").map(Number); mm--; if(!mm){mm=12;y--;} return y+"-"+pad(mm); };
 const addDays = (d,n) => { const x=new Date(d+"T12:00:00"); x.setDate(x.getDate()+n); return x.getFullYear()+"-"+pad(x.getMonth()+1)+"-"+pad(x.getDate()); };
-const fdate = s => s ? s.split("-").reverse().join(".")+"." : "";
+const fdate = s => s ? String(s).slice(0,10).split("-").reverse().join("/") : "";
+/* Date fields are shown and typed as dd/mm/yyyy on every phone (the native field follows the phone's language,
+   e.g. mm/dd/yyyy); the data keeps yyyy-mm-dd. */
+const isoDate = s => { const m = String(s||"").trim().match(/^(\d{1,2})[./\-\s](\d{1,2})[./\-\s](\d{4})\.?$/); if (!m) return "";
+  const [d,mo,y] = [+m[1],+m[2],+m[3]], dt = new Date(y, mo-1, d);
+  return dt.getFullYear()===y && dt.getMonth()===mo-1 && dt.getDate()===d ? `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}` : ""; };
+function enhanceDates(root){
+  root.querySelectorAll('input[type="date"]').forEach(el=>{
+    const iso = el.value, wrap = document.createElement("span"); wrap.className = "dwrap";
+    el.type = "text"; el.dataset.date = "1"; el.value = fdate(iso); el.placeholder = "dd/mm/gggg"; el.inputMode = "numeric"; el.maxLength = 10; el.autocomplete = "off";
+    el.pattern = "\\d{1,2}[./\\-]\\d{1,2}[./\\-]\\d{4}\\.?"; el.title = "Datum u obliku dd/mm/gggg, npr. 05/12/2026";
+    el.parentNode.insertBefore(wrap, el); wrap.appendChild(el);
+    wrap.insertAdjacentHTML("beforeend", `<input type="date" class="dpick" tabindex="-1" aria-hidden="true"><button type="button" class="dcal" aria-label="Izaberi datum u kalendaru" data-cal><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v16H4zM4 10h16M8 3v4M16 3v4"/></svg></button>`);
+  });
+}
 const MONTHS = ["januar","februar","mart","april","maj","jun","jul","avgust","septembar","oktobar","novembar","decembar"];
 const mname = m => { const [y,mm]=m.split("-"); return MONTHS[+mm-1]+" "+y; };
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -823,7 +842,8 @@ function saveEdit(){
   const {col,id} = ui.edit, spec = EDIT[col], raw = state[col].find(x=>x.id===id); if (!raw) return;
   let d = {...raw};
   for (const [k,label,type] of spec.f){
-    const v = (document.getElementById("ed-"+k)?.value ?? "").trim();
+    const v = val("ed-"+k);
+    if ((type==="date"||type==="dateReq") && document.getElementById("ed-"+k)?.value.trim() && !v){ toast(label+": datum u obliku dd/mm/gggg"); return; }
     if (type==="amt"||type==="amt0"){ const n = v==="" ? (type==="amt0"?0:NaN) : parseNum(v);
       if (isNaN(n) || n<0 || (type==="amt" && n===0)){ toast(label+": unesite ispravan iznos"); return; } d[k] = Math.round(n*100)/100; }
     else if (type==="day"){ const n = parseInt(v,10); if (!(n>=1&&n<=31)){ toast("Dan je broj od 1 do 31"); return; } d[k] = n; }
@@ -2310,6 +2330,7 @@ function render(){
   const keep = {}; document.querySelectorAll("#main input:not([type=checkbox]),#main select").forEach(el=>{ if(el.id && el.dataset.fx===undefined && !el.id.startsWith("re-") && !el.dataset.gstatus) keep[el.id]=el.value; });
   const pkScroll = $("#pk-body") ? $("#pk-body").scrollTop : 0;
   $("#main").innerHTML = views[ui.tab]() + (ui.picker ? pickerView() : "") + (ui.edit ? editView() : "");
+  enhanceDates($("#main"));
   if ($("#pk-body")) $("#pk-body").scrollTop = pkScroll;
   const msgs = $("#msgs"); if (msgs) msgs.scrollTop = msgs.scrollHeight;
   Object.entries(keep).forEach(([id,v])=>{ const el=document.getElementById(id); if(el && id!=="month" && id!=="im-q") el.value=v; });
@@ -2335,13 +2356,15 @@ document.addEventListener("click", e=>{
   if (b.id==="menu" || b.hasAttribute("data-drawer")){ $("#app").classList.toggle("drawer"); return; }
   if (b.id==="bell"){ ui.alerts=!ui.alerts; renderChrome(); return; }
   if (b.id==="syncbtn"){ manualSync(); return; }
+  if (b.hasAttribute("data-cal")){ const w = b.closest(".dwrap"), t = w.querySelector("[data-date]"), p = w.querySelector(".dpick");
+    p.value = isoDate(t.value) || today(); try{ p.showPicker(); }catch(err){ p.focus(); p.click(); } return; }
   if (b.dataset.alhide){ markAlerts("hide", [b.dataset.alhide]); return; }
   if (b.hasAttribute("data-alhideall")){ markAlerts("hide"); toast("Obaveštenja obrisana. Nova će se pojaviti kad se nešto promeni."); return; }
   if (b.hasAttribute("data-alread")){ markAlerts("read"); return; }
   if (b.hasAttribute("data-alrestore")){ restoreAlerts(); return; }
   if (b.hasAttribute("data-syncnow")){ manualSync(); return; }
   if (b.id==="quick"){ const q=QUICK[ui.tab]; if (ui.tab==="kurs"){ refreshRates(true); return; } if (ui.tab==="podesavanja"){ exportBackup(); return; } if (q[1]) setTab(q[1]);
-    const f=$("#main form.entry, #main form.addrow"); const inp=f && f.querySelector("input:not([type=date]):not([type=hidden])"); if(inp){ inp.scrollIntoView({behavior:"smooth",block:"center"}); inp.focus({preventScroll:true}); } return; }
+    const f=$("#main form.entry, #main form.addrow"); const inp=f && f.querySelector("input:not([type=date]):not([type=hidden]):not([data-date])"); if(inp){ inp.scrollIntoView({behavior:"smooth",block:"center"}); inp.focus({preventScroll:true}); } return; }
   if (b.dataset.res!==undefined){ const r=$("#results")._res[+b.dataset.res]; $("#results").hidden=true; $("#q").value="";
     if (r.open) ui.open[r.open]=true; if (r.tab==="imenik") ui.imq=r.q||""; setTab(r.tab); return; }
   if (b.dataset.tab){ setTab(b.dataset.tab); return; }
@@ -2374,7 +2397,7 @@ document.addEventListener("click", e=>{
   if (b.dataset.payout){ payOut([b.dataset.payout], ui.month); return; }
   if (b.dataset.payall){ const m=b.dataset.payall; payOut(state.radnici.filter(r=>workedIn(r,m) && !isplata(r.id,m)).map(r=>r.id), m); return; }
   if (b.dataset.payinv){ const [sid,rid]=b.dataset.payinv.split(":"), s=invoiceState(sid)[rid]; if(!s) return;
-    $("#u-izn-"+sid).value=fmt(s.left); $("#u-val-"+sid).value="RSD"; $("#u-rac-"+sid).value=rid; $("#u-dat-"+sid).value=today();
+    $("#u-izn-"+sid).value=fmt(s.left); $("#u-val-"+sid).value="RSD"; $("#u-rac-"+sid).value=rid; $("#u-dat-"+sid).value=fdate(today());
     const el=$("#u-izn-"+sid); el.scrollIntoView({behavior:"smooth",block:"center"}); el.focus({preventScroll:true}); toast("Proverite iznos i kliknite „Upiši uplatu“"); return; }
   if (b.dataset.edit){ const [col,id]=b.dataset.edit.split(":"); ui.edit={col,id}; render(); return; }
   if (b.hasAttribute("data-editclose")){ ui.edit=null; render(); return; }
@@ -2405,6 +2428,8 @@ document.addEventListener("change", e=>{
   const el=e.target;
   if (el.id==="month"){ ui.month = el.value || thisMonth(); render(); return; }
   if (el.id==="tr-dkat"){ ui.trKat = el.value; render(); return; }
+  if (el.classList.contains("dpick")){ const t = el.closest(".dwrap").querySelector("[data-date]"); if (el.value){ t.value = fdate(el.value); t.dispatchEvent(new Event("change",{bubbles:true})); } return; }
+  if (el.dataset.date){ const iso = isoDate(el.value); if (iso) el.value = fdate(iso); else if (el.value.trim()) toast("Datum upišite kao dd/mm/gggg, npr. 05/12/2026"); return; }
   if (el.dataset.task){ const z=state.zadaci.find(x=>x.id===el.dataset.task); if(z){ const {id,...rest}=z; put("zadaci",id,{...rest,gotovo:el.checked,zavrseno:el.checked?Date.now():null}); } return; }
   if (el.dataset.mrole || el.dataset.mlokal){ const k=el.dataset.mrole||el.dataset.mlokal, patch=el.dataset.mrole?{uloga:el.value}:{lokal:+el.value};
     if (patch.uloga==="smena"){ const m=cloud.members.find(x=>x.korisnik===k); if (m && m.lokal==null) patch.lokal=0; }
@@ -2434,14 +2459,20 @@ document.addEventListener("input", e=>{
   if (e.target.id==="im-q"){ ui.imq=e.target.value; render(); }
   if (e.target.id==="pk-q"){ ui.pkq=e.target.value; render(); }
   if (e.target.id==="q") renderResults();
+  // Typing 05122026 becomes 05/12/2026.
+  if (e.target.dataset && e.target.dataset.date && e.inputType && e.inputType.startsWith("insert")){ const el = e.target, v = el.value;
+    if (/^\d{2}$/.test(v) || /^\d{1,2}\/\d{2}$/.test(v)) el.value = v + "/";
+    else if (/^\d{8}$/.test(v)) el.value = v.slice(0,2)+"/"+v.slice(2,4)+"/"+v.slice(4); }
 });
 
 function amount(id, allowZero){ const v=parseNum($("#"+id).value); if(isNaN(v)||v<0||(!allowZero&&v===0)){ toast("Unesite ispravan iznos, npr. 12500,50"); $("#"+id).focus(); return null; } return Math.round(v*100)/100; }
-const val = id => ($("#"+id)?.value||"").trim();
+const val = id => { const el = $("#"+id), v = (el?.value||"").trim(); return el && el.dataset.date ? isoDate(v) : v; };
 const clear = (...ids) => ids.forEach(i=>{ const el=$("#"+i); if(el) el.value=""; });
 
 document.addEventListener("submit", async e=>{
   e.preventDefault(); const f=e.target;
+  const bad = [...f.querySelectorAll("[data-date]")].find(x=>x.value.trim() && !isoDate(x.value));
+  if (bad){ toast("Neispravan datum. Upišite kao dd/mm/gggg, npr. 05/12/2026"); bad.focus(); return; }
   try{
   if (f.id==="f-pazar"){ const g=val("pz-got")?amount("pz-got",true):0; if(g==null) return; const k=val("pz-kar")?amount("pz-kar",true):0; if(k==null) return;
     if (!(g+k>0)){ toast("Unesite gotovinu i/ili kartice"); $("#pz-got").focus(); return; }
