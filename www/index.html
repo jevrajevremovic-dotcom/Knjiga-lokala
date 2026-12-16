@@ -213,6 +213,23 @@ main>.toolbar .label{text-shadow:0 1px 3px rgba(0,0,0,.6),0 0 14px rgba(0,0,0,.6
 form.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;align-items:end}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
 .field label{font-size:13px;color:var(--muted);font-weight:500}
+.entry .wide{grid-column:1/-1}
+.check{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-size:15px;font-weight:500}
+.check small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.subform{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;padding:16px;border-radius:22px;background:rgba(0,0,0,.2)}
+.subform .note{grid-column:1/-1;margin:0}
+/* choice of lokal */
+.segrow{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.segrow .label{text-shadow:0 1px 3px rgba(0,0,0,.6),0 0 14px rgba(0,0,0,.6)}
+.seg{max-width:100%;padding:4px}
+.seg>div{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;border-radius:21px}
+.seg>div::-webkit-scrollbar{display:none}
+.seg button{display:flex;align-items:center;min-height:44px;padding:0 17px;border:0;border-radius:22px;background:none;color:#fff;font-weight:550;white-space:nowrap;cursor:pointer;transition:background .2s}
+.seg button:hover{background:rgba(255,255,255,.12)}
+.seg button[aria-pressed=true]{background:#fff;color:#0a0d14}
+.seg button[aria-pressed=true] .dot{box-shadow:0 0 0 1.5px rgba(0,0,0,.45)}
+.seg button:focus-visible{outline-offset:-3px}
+.cmp .link{display:inline-flex;align-items:center;text-align:left;min-height:40px;padding:0}
 input,select,textarea{background:var(--field);border:1px solid rgba(255,255,255,.2);border-radius:24px;padding:10px 17px;min-height:48px;min-width:0;width:100%;color:var(--fg);font-size:16px;transition:background-color .2s,border-color .2s}
 input:hover,select:hover,textarea:hover{background-color:rgba(0,0,0,.45)}
 textarea{border-radius:20px}
@@ -465,6 +482,8 @@ details.past[open] summary::before{transform:rotate(90deg)}
   .search label{padding:0 14px;gap:8px;height:48px}
   .results{position:fixed;left:14px;right:14px;top:calc(70px + env(safe-area-inset-top,0px))}
   .iconbtn{width:48px;height:48px}
+  .seg{width:100%}.seg button{flex:1 0 auto;justify-content:center;padding:0 9px;font-size:14px}.seg .dot,.cmp .dot{display:none}
+  .cmp .tbl table{font-size:13px;letter-spacing:-.01em}.cmp .tbl th,.cmp .tbl td{padding:10px 6px}.cmp .tbl th:first-child,.cmp .tbl td:first-child{padding-left:10px}.cmp .tbl th:last-child,.cmp .tbl td:last-child{padding-right:10px}.cmp .link{font-size:13px}
   .quick span{display:none}
   .quick{width:48px;height:48px;padding:0;flex:none}
   .ttl h1{font-size:30px}.ttl small{font-size:15px;margin-top:4px}
@@ -591,14 +610,17 @@ async function put(col, id, data){
   const doc = {...data, id};
   const arr=state[col]; const i=arr.findIndex(x=>x.id===id); if(i>=0) arr[i]=doc; else arr.push(doc); lsSave(); enqueue(col, doc); render();
 }
-async function del(col, id){ removeWithUndo([[col, x=>x.id===id]]); }
+async function del(col, id){
+  removeWithUndo([[col, x=>x.id===id]], col==="troskovi" && state.racuni.some(r=>r.trosak===id) ? "Obrisano, i sa duga dobavljača" : col==="racuni" && state.troskovi.some(t=>t.racun===id) ? "Obrisano, i iz troškova" : ""); }
 /* Removes matching docs (with dependents), saves, and offers "Poništi" for a few seconds. */
 const CASCADE = {
   dobavljaci: id => [["racuni", x=>x.dobavljac===id], ["uplate", x=>x.dobavljac===id]],
   radnici: id => [["avansi", x=>x.radnik===id], ["isplate", x=>x.radnik===id], ["troskovi", x=>!!x.isplata && state.isplate.some(i=>i.id===x.isplata && i.radnik===id)]],
   isplate: id => [["troskovi", x=>x.isplata===id]],
   vozila: id => [["servisi", x=>x.vozilo===id]],
-  servisi: id => [["troskovi", x=>x.servis===id]]
+  servisi: id => [["troskovi", x=>x.servis===id]],
+  troskovi: id => [["racuni", x=>x.trosak===id]],
+  racuni: id => [["troskovi", x=>x.racun===id]]
 };
 let lastDel = null, undoT;
 function removeWithUndo(rules, msg){
@@ -716,6 +738,10 @@ const NAV = [["Poslovanje",["pregled","pazar","troskovi","gotovina","kalkulacija
 const BOTTOM = ["pregled","pazar","troskovi","dugovi"];
 const QUICK = {pregled:["Dodaj pazar","pazar"],pazar:["Dodaj pazar"],troskovi:["Dodaj trošak"],gotovina:["Dodaj račun"],dugovi:["Dodaj dobavljača"],
   krediti:["Dodaj kredit"],vozila:["Dodaj vozilo"],radnici:["Dodaj radnika"],imenik:["Dodaj kontakt"],zadaci:["Dodaj zadatak"],kurs:["Osveži kurs"],asistent:["Novo pitanje"],kalkulacija:["Dodaj proizvod"],podesavanja:["Napravi kopiju"]};
+function setLokal(v){ ui.lokal = v==="" ? null : +v; render();
+  // New entries follow the chosen lokal.
+  if (ui.lokal!=null) ["#pz-lokal","#tr-lokal"].forEach(q=>{ if ($(q)) $(q).value = ui.lokal; }); else if ($("#tr-lokal")) $("#tr-lokal").value = "";
+  document.querySelector(".seg [aria-pressed=true]")?.focus({preventScroll:true}); }
 function setTab(t){ if (!allowedTab(t)) t = "pazar"; ui.tab=t; ui.confirm=null; ui.alerts=false; ui.picker=null; ui.edit=null; $("#app").classList.remove("drawer");
   try{localStorage.setItem(LS+"-tab",t);}catch(e){} render(); window.scrollTo(0,0); }
 
@@ -725,11 +751,28 @@ function pazarSums(month){
   state.pazari.filter(p=>p.datum && p.datum.startsWith(month)).forEach(p=>{ sums[p.lokal]=(sums[p.lokal]||0)+(Number(p.iznos)||0); });
   return {sums, total:sums.reduce((a,b)=>a+b,0), names:s.lokali};
 }
-function costSums(month){
+function costSums(month, f=()=>true){
   const by={}; let total=0;
-  state.troskovi.filter(t=>t.datum && t.datum.startsWith(month)).forEach(t=>{ by[t.kategorija]=(by[t.kategorija]||0)+(Number(t.iznos)||0); total+=Number(t.iznos)||0; });
+  state.troskovi.filter(t=>t.datum && t.datum.startsWith(month) && f(t)).forEach(t=>{ by[t.kategorija]=(by[t.kategorija]||0)+(Number(t.iznos)||0); total+=Number(t.iznos)||0; });
   return {by,total};
 }
+/* The chosen lokal (Pregled, Pazar, Troškovi); null = all. Shared costs belong to no lokal, so they are shown apart. */
+const lokSel = () => cloud.uloga==="smena" || ui.lokal==null ? null : ui.lokal;
+const isLok = i => x => x.lokal!=null && x.lokal!=="" && +x.lokal===i;
+const inLok = () => { const i = lokSel(); return i==null ? ()=>true : isLok(i); };
+const isShared = x => x.lokal==null || x.lokal==="";
+function lokalSeg(){ if (cloud.uloga==="smena") return ""; const c = lokSel();
+  return `<div class="segrow"><div class="seg gl" role="group" aria-label="Prikaz po lokalu"><div>${[["","Svi lokali"], ...settings().lokali.map((n,i)=>[i,n])].map(([v,n])=>`<button data-lokal="${v}" aria-pressed="${v===""?c==null:v===c}">${v===""?"":`<span class="dot" style="--c:${COLORS[v]}"></span>`}${esc(n)}</button>`).join("")}</div></div></div>`; }
+function sharedNote(month){ const v = lokSel()==null ? 0 : costSums(month, isShared).total;
+  return v>0 ? `<span class="label">Zajednički troškovi (${fmt0(v)} RSD) nisu uračunati u lokal.</span>` : ""; }
+/* Takings, costs and difference side by side. */
+function lokaliCompare(month){ const s = settings(), {sums} = pazarSums(month), sh = costSums(month, isShared).total;
+  const num = v => `<td class="r num">${fmt0(v)}</td>`, dif = v => `<td class="r num"><b class="${v>=0?"pos":"neg"}">${v<0?"−":""}${fmt0(Math.abs(v))}</b></td>`;
+  const rows = s.lokali.map((n,i)=>{ const c = costSums(month, isLok(i)).total; return `<tr><td><button class="link" data-lokal="${i}"><span class="dot" style="--c:${COLORS[i]}"></span>${esc(n)}</button></td>${num(sums[i]||0)}${num(c)}${dif((sums[i]||0)-c)}</tr>`; });
+  if (sh>0) rows.push(`<tr><td class="mut">Zajednički</td><td class="r">–</td>${num(sh)}<td class="r">–</td></tr>`);
+  const p = sums.reduce((a,b)=>a+b,0), c = costSums(month).total;
+  rows.push(`<tr class="dayrow"><td>Ukupno</td>${num(p)}${num(c)}${dif(p-c)}</tr>`);
+  return panel("Po lokalima", `<div class="cmp">`+table(["Lokal",">Pazar",">Troškovi",">Razlika"], rows, "")+`</div>`, `<span class="sub">${mname(month)}, RSD</span>`); }
 function daily(arr, month, f=()=>true){
   const v = new Array(daysIn(month)).fill(0);
   arr.forEach(x=>{ if (x.datum && x.datum.startsWith(month) && f(x)) v[+x.datum.slice(8)-1] += Number(x.iznos)||0; });
@@ -857,7 +900,7 @@ const delBtn = (col,id) => ui.confirm===col+":"+id
 // A 'smena' member may only use their own lokal.
 const lokaliFor = shared => { const ml = myLokal(), all = settings().lokali.map((n,i)=>[i,n]);
   return ml!=null ? all.filter(([i])=>i===ml) : shared ? [["","Zajedničko"], ...all] : all; };
-const lokalOptions = shared => lokaliFor(shared).map(([v,n])=>`<option value="${v}">${esc(n)}</option>`).join("");
+const lokalOptions = shared => lokaliFor(shared).map(([v,n])=>`<option value="${v}" ${v!=="" && v===lokSel()?"selected":""}>${esc(n)}</option>`).join("");
 const OPT = {
   lokal: () => lokaliFor(false),
   lokalOpt: () => lokaliFor(true),
@@ -937,7 +980,14 @@ function saveEdit(){
     else d[k] = v;
   }
   if (spec.fix){ const r = spec.fix(d); if (typeof r==="string"){ toast(r); return; } d = r; }
-  const {id:_, ...rest} = d; ui.edit = null; put(col, id, rest); toast("Izmene sačuvane");
+  // A cost entered together with a supplier's bill: date and amount stay the same on both.
+  const twin = col==="troskovi" ? state.racuni.find(r=>r.trosak===id) : col==="racuni" ? state.troskovi.find(t=>t.racun===id) : null;
+  if (twin){ const b = col==="racuni" ? d : twin, k = rate(b.valuta||"RSD"), {id:tid, ...tw} = twin;
+    if (col==="troskovi" && k!==1 && d.iznos!==raw.iznos){ toast(`Račun je u ${b.valuta}. Iznos izmenite kod dobavljača.`); return; }
+    if (col==="racuni" && !k){ toast("Nema kursa za "+b.valuta); return; }
+    const same = col==="racuni" && d.iznos===raw.iznos && d.valuta===raw.valuta;
+    put(col==="racuni"?"troskovi":"racuni", tid, {...tw, datum:d.datum, ...(col==="racuni" ? (same?{}:{iznos:Math.round(d.iznos*k*100)/100}) : k===1 ? {iznos:d.iznos} : {})}); }
+  const {id:_, ...rest} = d; ui.edit = null; put(col, id, rest); toast(twin ? "Sačuvano u troškovima i kod dobavljača" : "Izmene sačuvane");
 }
 const curOpts = sel => CURRENCIES.map(([c])=>`<option ${c===sel?"selected":""}>${c}</option>`).join("");
 const head = (title, right="") => `<div class="phead"><h2>${title}</h2>${right}</div>`;
@@ -950,6 +1000,9 @@ function lokaliBlock(month){
   return `<div class="lokali">${names.map((n,i)=>`<div class="lokal" style="--c:${COLORS[i]}"><div class="nm"><span class="dot"></span>${esc(n)}</div><div class="v num">${fmt(sums[i])} <small class="label">RSD</small></div><div class="bar"><span style="width:${(sums[i]/max*100).toFixed(1)}%"></span></div></div>`).join("")}</div>
   <div class="total"><span class="label">Ukupno svi lokali · ${mname(month)}</span><span class="v num">${fmt(total)} RSD</span></div>`;
 }
+/* One lokal: its takings, its own costs and what is left. */
+function lokalSum(month, i){ const p = pazarSums(month).sums[i]||0, c = costSums(month, isLok(i)).total, cell = (t,v,cls="") => `<div class="lokal"><div class="nm">${t}</div><div class="v num ${cls}">${v<0?"−":""}${fmt(Math.abs(v))} <small class="label">RSD</small></div></div>`;
+  return `<div class="lokali">${cell("Pazar",p)}${cell("Troškovi",c)}${cell("Razlika",p-c,p-c>=0?"pos":"neg")}</div>${sharedNote(month).replace('class="label"','class="note" style="display:block"')}`; }
 // Cash vs card split; entries made before the split existed count as "nepodeljeno".
 function paySplit(rows){ let g=0,k=0,p=0,n=0; rows.forEach(r=>{ if (r.gotovina==null && r.kartica==null) n+=Number(r.iznos)||0; else { g+=Number(r.gotovina)||0; k+=Number(r.kartica)||0; p+=Number(r.prenos)||0; } }); return {g,k,p,n}; }
 function payStrip(rows){ const {g,k,p,n} = paySplit(rows); if (!g && !k && !p && !n) return "";
@@ -966,12 +1019,12 @@ function catsBlock(by){
 function recent(){
   const s=settings(), dob=Object.fromEntries(state.dobavljaci.map(d=>[d.id,d.naziv])), rad=Object.fromEntries(state.radnici.map(r=>[r.id,r.ime]));
   const it = [
-    ...state.pazari.map(x=>({k:x.kreirano,c:"blue",ic:"pazar",t:"Pazar · "+(s.lokali[x.lokal]||""),s:fdate(x.datum)+(x.napomena?" · "+x.napomena:""),a:"+"+fmt0(x.iznos),cls:"pos"})),
-    ...state.troskovi.map(x=>({k:x.kreirano,c:"orange",ic:"troskovi",t:"Trošak · "+x.kategorija,s:fdate(x.datum)+(x.opis?" · "+x.opis:""),a:"−"+fmt0(x.iznos)})),
-    ...state.racuni.map(x=>({k:x.kreirano,c:"purple",ic:"dugovi",t:"Račun · "+(dob[x.dobavljac]||""),s:fdate(x.datum)+(x.broj?" · br. "+x.broj:""),a:fmt0(x.iznos)+(x.valuta&&x.valuta!=="RSD"?" "+x.valuta:"")})),
+    ...state.pazari.filter(inLok()).map(x=>({k:x.kreirano,c:"blue",ic:"pazar",t:"Pazar · "+(s.lokali[x.lokal]||""),s:fdate(x.datum)+(x.napomena?" · "+x.napomena:""),a:"+"+fmt0(x.iznos),cls:"pos"})),
+    ...state.troskovi.filter(inLok()).map(x=>({k:x.kreirano,c:"orange",ic:"troskovi",t:"Trošak · "+x.kategorija,s:fdate(x.datum)+(x.opis?" · "+x.opis:""),a:"−"+fmt0(x.iznos)})),
+    ...(lokSel()!=null ? [] : [...state.racuni.map(x=>({k:x.kreirano,c:"purple",ic:"dugovi",t:"Račun · "+(dob[x.dobavljac]||""),s:fdate(x.datum)+(x.broj?" · br. "+x.broj:""),a:fmt0(x.iznos)+(x.valuta&&x.valuta!=="RSD"?" "+x.valuta:"")})),
     ...state.uplate.map(x=>({k:x.kreirano,c:"green",ic:"uplata",t:"Uplata · "+(dob[x.dobavljac]||""),s:fdate(x.datum)+(x.napomena?" · "+x.napomena:""),a:"−"+fmt0(x.iznos)+(x.valuta&&x.valuta!=="RSD"?" "+x.valuta:""),cls:"pos"})),
     ...state.avansi.map(x=>({k:x.kreirano,c:"yellow",ic:"avans",t:"Avans · "+(rad[x.radnik]||""),s:fdate(x.datum)+(x.napomena?" · "+x.napomena:""),a:fmt0(x.iznos)})),
-    ...state.gotovina.map(x=>({k:x.kreirano,c:"red",ic:"gotovina",t:"Gotovina · "+x.primalac,s:fdate(x.datum)+" · "+(x.status==="isplaceno"?"isplaćeno":"neisplaćeno"),a:fmt0(x.iznos)}))
+    ...state.gotovina.map(x=>({k:x.kreirano,c:"red",ic:"gotovina",t:"Gotovina · "+x.primalac,s:fdate(x.datum)+" · "+(x.status==="isplaceno"?"isplaćeno":"neisplaćeno"),a:fmt0(x.iznos)}))])
   ].sort((a,b)=>(b.k||0)-(a.k||0)).slice(0,7);
   return it.length ? it.map(x=>`<div class="act c-${x.c}"><span class="ic">${icon(x.ic)}</span><div class="tx"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div><span class="am num ${x.cls||""}">${x.a}</span></div>`).join("")
     : `<div class="empty">Ovde će se pojaviti poslednji unosi.</div>`;
@@ -1200,7 +1253,7 @@ document.fonts?.ready.then(thumbs);
 function scrubTo(plot, i){ const d = JSON.parse(plot.dataset.scrub); i = Math.max(0, Math.min(d.n-1, i)); plot._i = i; const l = plot.querySelector(".loupe"), fresh = l.hidden; l.hidden = false;
   l.style.transform = `translateX(${d.of>1 ? i/(d.of-1)*plot.clientWidth : 0}px)`; if (fresh) bendAny(l);
   const day = `${pad(i+1)}/${d.m.slice(5)}`, tot = sum(d.s, x=>x.v[i]);
-  plot.closest(".chart").previousElementSibling.innerHTML = `<b>${day}</b>`+d.s.map(x=>`<span><span class="dot" style="--c:${x.c}"></span>${esc(x.t)} <b class="num">${fmt0(x.v[i])}</b></span>`).join("")+`<span>Ukupno <b class="num">${fmt0(tot)}</b></span>`;
+  plot.closest(".chart").previousElementSibling.innerHTML = `<b>${day}</b>`+d.s.map(x=>`<span><span class="dot" style="--c:${x.c}"></span>${esc(x.t)} <b class="num">${fmt0(x.v[i])}</b></span>`).join("")+(d.s.length>1?`<span>Ukupno <b class="num">${fmt0(tot)}</b></span>`:"");
   plot.setAttribute("aria-valuenow", i+1); plot.setAttribute("aria-valuetext", `${day}: ${d.s.map(x=>x.t+" "+fmt0(x.v[i])).join(", ")}`); }
 const scrubAt = e => { const p = e.target.closest?.("[data-scrub]"); if (!p) return; const d = JSON.parse(p.dataset.scrub), b = p.getBoundingClientRect(); scrubTo(p, Math.round((e.clientX-b.left)/b.width*(d.of-1))); };
 document.addEventListener("pointermove", scrubAt); document.addEventListener("pointerdown", scrubAt);
@@ -1225,50 +1278,54 @@ function calPanel(m, vals){
 function viewPregled(){
   const t=today(), m=ui.month, pm=prevMonth(m), n=daysIn(m), s=settings();
   const lastDay = m===thisMonth() ? +t.slice(8) : n;
-  const {total:mp} = pazarSums(m), {total:mc, by} = costSums(m);
+  const L1 = lokSel(), ok = inLok(), paz = state.pazari.filter(ok), tro = state.troskovi.filter(ok);
+  const mp = sum(paz.filter(p=>p.datum && p.datum.startsWith(m)),p=>p.iznos), {total:mc, by} = costSums(m, ok);
   // In the running month compare with the same number of days of the previous month.
   const cut = lastDay<n ? pm+"-"+pad(Math.min(lastDay,daysIn(pm))) : "9999";
-  const pp = sum(state.pazari.filter(p=>p.datum && p.datum.startsWith(pm) && p.datum<=cut),p=>p.iznos), pc = sum(state.troskovi.filter(p=>p.datum && p.datum.startsWith(pm) && p.datum<=cut),p=>p.iznos);
+  const pp = sum(paz.filter(p=>p.datum && p.datum.startsWith(pm) && p.datum<=cut),p=>p.iznos), pc = sum(tro.filter(p=>p.datum && p.datum.startsWith(pm) && p.datum<=cut),p=>p.iznos);
   const debt = totalDebt(), debtPrev = debtAt(pm+"-"+pad(daysIn(pm)));
-  const pd = daily(state.pazari,m).slice(0,lastDay), cd = daily(state.troskovi,m).slice(0,lastDay);
+  const pd = daily(paz,m).slice(0,lastDay), cd = daily(tro,m).slice(0,lastDay);
   let acc=0; const diffCum = pd.map((v,i)=>acc+=v-cd[i]);
   const debtSeries = Array.from({length:lastDay},(_,i)=>debtAt(m+"-"+pad(i+1)));
   const late = state.dobavljaci.filter(d=>{ const x=supplierDebt(d.id); return lateInvoices(d.id).length>0; }).length;
-  const todayP = sum(state.pazari.filter(p=>p.datum===t),p=>p.iznos);
+  const todayP = sum(paz.filter(p=>p.datum===t),p=>p.iznos);
+  const shared = costSums(m, isShared).total, sharedD = daily(state.troskovi, m, isShared).slice(0,lastDay);
   const unpaid = state.gotovina.filter(g=>g.status!=="isplaceno");
   const L = loans(), mRates = sum(L,o=>o.p.thisMRSD), nextL = L.filter(o=>o.p.next).sort((a,b)=>a.p.next.localeCompare(b.p.next));
   const act = state.radnici.filter(isActive), plate = sum(act,r=>r.plata);
-  const series = s.lokali.map((nm,i)=>({vals:daily(state.pazari,m,p=>p.lokal===i), hex:HEX[i], name:nm}));
+  const series = s.lokali.map((nm,i)=>({vals:daily(state.pazari,m,p=>p.lokal===i), hex:HEX[i], name:nm})).filter((_,i)=>L1==null || i===L1);
   const {sums} = pazarSums(m);
   const supp = state.dobavljaci.map(d=>({d,x:supplierDebt(d.id)})).filter(o=>o.x.racuni.length).sort((a,b)=>b.x.rsd-a.x.rsd).slice(0,6);
   const openT = state.zadaci.filter(z=>!z.gotovo);
   return `
   ${backupBanner()}${dueBanner()}
   <div class="info">${wxCard()}<div class="desk-only">${kursCard()}</div><div class="desk-only">${berzaCard()}</div><div class="desk-only">${kriptoCard()}</div></div>
+  ${lokalSeg()}
   <div class="toolbar" style="justify-content:space-between">${monthBar()}<span class="label">Danas: ${fdate(t)}</span></div>
   <div class="kpis">
-    <div class="kc"><div class="top"><span class="t">Pazar · ${MONTHS[+m.slice(5)-1]}</span>${pct(mp,pp)}</div><div class="v num">${fmt0(mp)}<small>RSD</small></div><div class="h">Danas: ${fmt0(todayP)} RSD</div>${spark(pd,"#9CC8FF")}</div>
+    <div class="kc"><div class="top"><span class="t">${L1==null?"Pazar":esc(s.lokali[L1])} · ${MONTHS[+m.slice(5)-1]}</span>${pct(mp,pp)}</div><div class="v num">${fmt0(mp)}<small>RSD</small></div><div class="h">Danas: ${fmt0(todayP)} RSD</div>${spark(pd,"#9CC8FF")}</div>
     <div class="kc orange"><div class="top"><span class="t">Troškovi</span>${pct(mc,pc,false)}</div><div class="v num">${fmt0(mc)}<small>RSD</small></div><div class="h">${Object.keys(by).length} vrsta troškova</div>${spark(cd,"#FFBE82")}</div>
     <div class="kc ${mp-mc>=0?"green":"red"}"><div class="top"><span class="t">Razlika</span>${pct(mp-mc,pp-pc)}</div><div class="v num">${fmt0(mp-mc)}<small>RSD</small></div><div class="h">pazar minus troškovi</div>${spark(diffCum,mp-mc>=0?"#86ECC0":"#FFAAA6")}</div>
-    <div class="kc purple"><div class="top"><span class="t">Dug dobavljačima</span>${pct(debt,debtPrev,false)}</div><div class="v num">${fmt0(debt)}<small>RSD</small></div><div class="h">${late?`<b style="color:#FFAAA6">${late} dobavljač(a) sa računom posle roka</b>`:`${state.dobavljaci.length} dobavljača`}</div>${spark(debtSeries.length?debtSeries:[0],"#CDB4FF")}</div>
+    ${L1!=null ? `<div class="kc purple"><div class="top"><span class="t">Zajednički troškovi</span></div><div class="v num">${fmt0(shared)}<small>RSD</small></div><div class="h">nisu uračunati u lokal</div>${spark(sharedD.length?sharedD:[0],"#CDB4FF")}</div>` : `<div class="kc purple"><div class="top"><span class="t">Dug dobavljačima</span>${pct(debt,debtPrev,false)}</div><div class="v num">${fmt0(debt)}<small>RSD</small></div><div class="h">${late?`<b style="color:#FFAAA6">${late} dobavljač(a) sa računom posle roka</b>`:`${state.dobavljaci.length} dobavljača`}</div>${spark(debtSeries.length?debtSeries:[0],"#CDB4FF")}</div>`}
   </div>
-  <div class="grid2">${fallPanel(m, mp, by)}${calPanel(m, daily(state.pazari,m))}</div>
+  ${L1==null ? lokaliCompare(m) : ""}
+  <div class="grid2">${fallPanel(m, mp, by)}${calPanel(m, daily(paz,m))}</div>
   <div class="grid-main">
     <section class="panel">
       ${head("Pazar po danima",`<span class="sub">${mname(m)}</span>`)}
-      <div class="legend" style="margin-bottom:14px">${s.lokali.map((nm,i)=>`<div style="--c:${HEX[i]}"><i></i>${esc(nm)}<b class="num">${short(sums[i])}</b></div>`).join("")}<div><i style="--c:rgba(255,255,255,.4)"></i>Ukupno<b class="num">${short(mp)}</b></div></div>
+      <div class="legend" style="margin-bottom:14px">${s.lokali.map((nm,i)=>L1!=null&&i!==L1?"":`<div style="--c:${HEX[i]}"><i></i>${esc(nm)}<b class="num">${short(sums[i])}</b></div>`).join("")}${L1!=null?"":`<div><i style="--c:rgba(255,255,255,.4)"></i>Ukupno<b class="num">${short(mp)}</b></div>`}</div>
       ${areaChart(series,n,lastDay)}
     </section>
     <section class="panel">${head("Nedavna aktivnost")}${recent()}</section>
   </div>
-  <div class="stats">
+  ${L1!=null ? "" : `<div class="stats">
     <div class="st c-yellow"><span class="ic">${icon("gotovina")}</span><div><b class="num">${fmt0(sum(unpaid,g=>g.iznos))}</b><span>Podići iz banke za gotovinu</span></div></div>
     <div class="st c-purple"><span class="ic">${icon("krediti")}</span><div><b class="num">${fmt0(mRates)}</b><span>Rate kredita i lizinga ovog meseca</span></div></div>
     <div class="st c-blue"><span class="ic">${icon("radnici")}</span><div><b class="num">${fmt0(plate)}</b><span>Plate · ${act.length} radnik(a)</span></div></div>
     <div class="st c-orange"><span class="ic">${icon("zadaci")}</span><div><b class="num">${openT.length}</b><span>Otvorenih zadataka</span></div></div>
-  </div>
+  </div>`}
   <div class="desk-only">${newsPanel()}</div>
-  ${panel("Dobavljači", table(["Dobavljač","Otvoreni računi","Najbliži rok","Status",">Dug"], supp.map(({d,x})=>{
+  ${L1!=null ? panel("Troškovi po vrsti", catsBlock(by), `<span class="sub num">${fmt(mc)} RSD</span>`) : `${panel("Dobavljači", table(["Dobavljač","Otvoreni računi","Najbliži rok","Status",">Dug"], supp.map(({d,x})=>{
       const ist = invoiceState(d.id), open = x.racuni.filter(r=>ist[r.id].left>0.5), roks = open.map(r=>r.dospece).filter(Boolean).sort();
       const st = x.rsd<=0.5 ? INV_PILL.placeno : open.some(r=>ist[r.id].st==="kasni") ? INV_PILL.kasni : INV_PILL.otvoreno;
       return `<tr><td><b>${esc(d.naziv)}</b></td><td class="mut">${open.length} / ${x.racuni.length}</td><td class="mut">${roks.length?fdate(roks[0]):"–"}</td><td>${st}</td><td class="r num"><b>${fmt(x.rsd)}</b></td></tr>`; }),
@@ -1278,15 +1335,16 @@ function viewPregled(){
   <div class="grid2">
     ${panel("Troškovi po vrsti", catsBlock(by), `<span class="sub num">${fmt(mc)} RSD</span>`)}
     ${panel("Otvoreni zadaci", (openT.length?openT.slice(0,6).map(taskRow).join(""):`<div class="empty">Sve je završeno.</div>`), `<button class="link" data-tab="zadaci">Svi zadaci</button>`)}
-  </div>
+  </div>`}
   <div class="mob-only stack">${kursCard()}${berzaCard()}${kriptoCard()}${newsPanel()}</div>`;
 }
 
 function viewPazar(){
   const s=settings(); const m=ui.month;
-  const rows = state.pazari.filter(p=>p.datum && p.datum.startsWith(m)).sort((a,b)=>b.datum.localeCompare(a.datum)||(b.kreirano||0)-(a.kreirano||0));
+  const L1 = lokSel(), rows = state.pazari.filter(inLok()).filter(p=>p.datum && p.datum.startsWith(m)).sort((a,b)=>b.datum.localeCompare(a.datum)||(b.kreirano||0)-(a.kreirano||0));
   const days={}, P = pendingSet(), pd = {}; rows.forEach(r=>{ (days[r.datum]=days[r.datum]||[0,0,0])[r.lokal]+= Number(r.iznos)||0; if (P.has("pazari/"+r.id)) pd[r.datum+"/"+r.lokal] = true; });
   return `
+  ${lokalSeg()}
   ${panel("Unesi pazar", `<form class="entry" id="f-pazar">
       <div class="field"><label for="pz-datum">Datum</label><input type="date" id="pz-datum" value="${today()}" required></div>
       <div class="field"><label for="pz-lokal">Lokal</label><select id="pz-lokal">${lokalOptions(false)}</select></div>
@@ -1297,9 +1355,9 @@ function viewPazar(){
       <div class="field"><label for="pz-nap">Napomena</label><input id="pz-nap" placeholder="npr. Ana na kasi"></div>
       <button class="btn" type="submit">Dodaj pazar</button>
     </form>`)}
-  ${panel("Zbir po lokalima", lokaliBlock(m) + payStrip(rows), monthBar())}
-  ${panel("Po danima", table(["Datum",...s.lokali.map((n,i)=>`><span class="dot" style="--c:${COLORS[i]}"></span>${esc(n)}`),">Ukupno"],
-      Object.entries(days).map(([d,v])=>`<tr><td>${fdate(d)}</td>${v.map((x,i)=>`<td class="r num">${x?fmt(x):"–"}${pd[d+"/"+i]?'<span class="pend" title="Još nije poslato u zajedničku bazu"></span>':""}</td>`).join("")}<td class="r num"><b>${fmt(v[0]+v[1]+v[2])}</b></td></tr>`),
+  ${panel(L1==null?"Zbir po lokalima":esc(s.lokali[L1]), (L1==null?lokaliBlock(m):lokalSum(m,L1)) + payStrip(rows), monthBar())}
+  ${panel("Po danima", table(["Datum",...s.lokali.map((n,i)=>`><span class="dot" style="--c:${COLORS[i]}"></span>${esc(n)}`).filter((_,i)=>L1==null||i===L1),...(L1==null?[">Ukupno"]:[])],
+      Object.entries(days).map(([d,v])=>`<tr><td>${fdate(d)}</td>${v.map((x,i)=>L1!=null&&i!==L1?"":`<td class="r num">${x?fmt(x):"–"}${pd[d+"/"+i]?'<span class="pend" title="Još nije poslato u zajedničku bazu"></span>':""}</td>`).join("")}${L1==null?`<td class="r num"><b>${fmt(v[0]+v[1]+v[2])}</b></td>`:""}</tr>`),
       `Još nema unetih pazara za ${mname(m)}. Unesite prvi iznos gore.`), `<span class="sub">${Object.keys(days).length} dana</span>`)}
   ${panel("Svi unosi", table(["Datum","Lokal","Smena",">Gotovina",">Kartice",">Prenos",">Ukupno","Napomena",""], rows.map(r=>{ const split = r.gotovina!=null || r.kartica!=null;
       return `<tr><td>${fdate(r.datum)}</td><td><span class="dot" style="--c:${COLORS[r.lokal]}"></span>${esc(s.lokali[r.lokal])}</td><td class="mut">${r.smena?r.smena+".":"–"}</td><td class="r num">${split?fmt(r.gotovina||0):"–"}</td><td class="r num">${split?fmt(r.kartica||0):"–"}</td><td class="r num">${split?fmt(r.prenos||0):"–"}</td><td class="r num"><b>${fmt(r.iznos)}</b>${pendDot("pazari",r.id,P)}</td><td class="mut">${esc(r.napomena)}</td><td class="r">${delBtn("pazari",r.id)}</td></tr>`; }), "Nema unosa."))}
@@ -1308,8 +1366,12 @@ function viewPazar(){
 
 function viewTroskovi(){
   const s=settings(); const m=ui.month;
-  const rows = state.troskovi.filter(t=>t.datum && t.datum.startsWith(m)).sort((a,b)=>b.datum.localeCompare(a.datum)||(b.kreirano||0)-(a.kreirano||0));
-  const {by,total} = costSums(m), P = pendingSet(), t = today();
+  const rows = state.troskovi.filter(inLok()).filter(t=>t.datum && t.datum.startsWith(m)).sort((a,b)=>b.datum.localeCompare(a.datum)||(b.kreirano||0)-(a.kreirano||0));
+  const {by,total} = costSums(m, inLok()), P = pendingSet(), t = today(), L1 = lokSel();
+  // A cost can also be a supplier's bill: the bill then counts in that supplier's debt until it is paid.
+  const canDebt = cloud.uloga!=="smena", dug = canDebt && ui.trDug, cur = ui.trVal||"RSD", novi = ui.trDob==="new", inv = {};
+  const billPill = r => { const b = r.racun && state.racuni.find(x=>x.id===r.racun); if (!b) return "";
+    const st = ((inv[b.dobavljac] = inv[b.dobavljac] || invoiceState(b.dobavljac))[b.id]||{}).st; return ` <span class="pill ${st==="placeno"?"c-green":st==="kasni"?"c-red":"c-purple"}">${st==="placeno"?"Dug plaćen":st==="kasni"?"Dug kasni":"Na dugu"}</span>`; };
   // Day by day: total of the day and what it went on; the category filter shows e.g. only purchases (Namirnice).
   const kat = ui.trKat && s.kategorije.concat(Object.keys(by)).includes(ui.trKat) ? ui.trKat : "";
   const days = {}; rows.forEach(r=>{ const d = days[r.datum] = days[r.datum] || {t:0, k:0, by:{}, n:0}; const v = Number(r.iznos)||0;
@@ -1326,15 +1388,25 @@ function viewTroskovi(){
   // The full list, grouped under one row per day with that day's total.
   const listRows = []; dayKeys.forEach(k=>{ const d = days[k];
     listRows.push(`<tr class="dayrow"><td colspan="2">${fdate(k)} <small class="mut">· ${d.n} stavk${d.n===1?"a":"i"}</small></td><td class="r num">${fmt(d.t)}</td><td></td></tr>`);
-    rows.filter(r=>r.datum===k).forEach(r=>listRows.push(`<tr><td><span class="chip">${esc(r.kategorija)}</span></td><td class="mut">${esc(r.opis)}${r.lokal!==""&&r.lokal!=null?` · ${esc(s.lokali[r.lokal])}`:""}</td><td class="r num">${fmt(r.iznos)}${pendDot("troskovi",r.id,P)}</td><td class="r">${delBtn("troskovi",r.id)}</td></tr>`)); });
+    rows.filter(r=>r.datum===k).forEach(r=>listRows.push(`<tr><td><span class="chip">${esc(r.kategorija)}</span></td><td class="mut">${esc(r.opis)}${r.lokal!==""&&r.lokal!=null?` · ${esc(s.lokali[r.lokal])}`:""}${billPill(r)}</td><td class="r num">${fmt(r.iznos)}${pendDot("troskovi",r.id,P)}</td><td class="r">${delBtn("troskovi",r.id)}</td></tr>`)); });
   return `
+  ${lokalSeg()}
   ${panel("Unesi trošak", `<form class="entry" id="f-trosak">
       <div class="field"><label for="tr-datum">Datum</label><input type="date" id="tr-datum" value="${today()}" required></div>
       <div class="field"><label for="tr-kat">Vrsta troška</label><select id="tr-kat">${s.kategorije.map(c=>`<option>${esc(c)}</option>`).join("")}</select></div>
       <div class="field"><label for="tr-lokal">Lokal</label><select id="tr-lokal">${lokalOptions(true)}</select></div>
-      <div class="field"><label for="tr-iznos">Iznos (RSD)</label><input class="amt" id="tr-iznos" inputmode="decimal" placeholder="0,00" required></div>
+      <div class="field"><label for="tr-iznos">Iznos (${dug?cur:"RSD"})</label><input class="amt" id="tr-iznos" inputmode="decimal" placeholder="0,00" required></div>
       <div class="field"><label for="tr-opis">Opis</label><input id="tr-opis" placeholder="npr. pijaca, Maxi"></div>
-      <button class="btn" type="submit">Dodaj trošak</button>
+      ${canDebt?`<label class="check wide"><input type="checkbox" id="tr-dug" ${dug?"checked":""}><span>Dodaj račun i na dug dobavljača<small>Trošak ostaje ovde, a račun se upiše kod dobavljača kao neplaćen</small></span></label>`:""}
+      ${dug?`<div class="subform wide">
+        <div class="field"><label for="tr-dob">Dobavljač</label><select id="tr-dob" required><option value="">Izaberite…</option>${[...state.dobavljaci].sort((a,b)=>(a.naziv||"").localeCompare(b.naziv||"","sr")).map(d=>`<option value="${d.id}" ${d.id===ui.trDob?"selected":""}>${esc(d.naziv)}</option>`).join("")}<option value="new" ${novi?"selected":""}>+ Novi dobavljač…</option></select></div>
+        ${novi?`<div class="field"><label for="tr-dobn">Naziv novog dobavljača</label><input id="tr-dobn" placeholder="npr. Coca-Cola HBC" required></div>`:""}
+        <div class="field"><label for="tr-br">Broj računa</label><input id="tr-br" placeholder="npr. 2026-0412"></div>
+        <div class="field"><label for="tr-val">Valuta</label><select id="tr-val">${curOpts(cur)}</select></div>
+        <div class="field"><label for="tr-dosp">Rok plaćanja</label><input type="date" id="tr-dosp"></div>
+        <p class="note">${cur==="RSD"?"":`U troškove ide iznos u dinarima po kursu ${fmt(rate(cur),4)}. `}Kad platite račun, upišite uplatu kod dobavljača. Ne unosite je ponovo kao trošak.</p>
+      </div>`:""}
+      <button class="btn" type="submit">${dug?"Dodaj trošak i dug":"Dodaj trošak"}</button>
     </form>`)}
   <div class="stats">
     <div class="st c-orange"><span class="ic">${icon("troskovi")}</span><div><b class="num">${fmt0(todayV)} RSD</b><span>Danas${kat?" · "+esc(kat):""}</span></div></div>
@@ -1342,12 +1414,13 @@ function viewTroskovi(){
     <div class="st c-red"><span class="ic">${icon("alert")}</span><div><b class="num">${maxK?fmt0(dv(maxK)):0} RSD</b><span>Najviše u danu${maxK?" · "+fdate(maxK):""}</span></div></div>
     <div class="st c-purple"><span class="ic">${icon("gotovina")}</span><div><b class="num">${fmt0(mTotal)} RSD</b><span>${kat?esc(kat)+" · ":""}${MONTHS[+m.slice(5)-1]}</span></div></div>
   </div>
+  ${sharedNote(m)?`<div class="toolbar">${sharedNote(m)}</div>`:""}
   ${panel("Po danima", byDay, `<div class="toolbar">${katSel}${monthBar()}</div>`)}
   ${cloud.uloga==="smena"?"":duePanel(m)}
   <div class="grid-main">
     <section class="panel">${head("Svi troškovi", `<span class="sub">${rows.length} stavki</span>`)}
       ${table(["Vrsta","Opis",">Iznos",""], listRows, `Nema troškova za ${mname(m)}.`)}
-      <div class="total warn"><span class="label">Ukupno troškovi</span><span class="v num">${fmt(total)} RSD</span></div>
+      <div class="total warn"><span class="label">Ukupno troškovi${L1==null?"":" · "+esc(s.lokali[L1])}</span><span class="v num">${fmt(total)} RSD</span></div>
     </section>
     <div class="stack">
       ${panel("Po vrsti", catsBlock(by))}
@@ -1945,8 +2018,8 @@ function answerLocal(q){
       : `Nema aktivnih kredita ni lizinga.`;
   }
   if (has("zarad","profit","razlik","dobit","zaradj")){
-    const p = sum(state.pazari.filter(x=>inP(x,P)),x=>x.iznos), c = sum(state.troskovi.filter(x=>inP(x,P)),x=>x.iznos);
-    return `${P.label[0].toUpperCase()+P.label.slice(1)}: pazar ${M(p)}, troškovi ${M(c)}, razlika <b class="${p-c>=0?"pos":"neg"}">${fmt(p-c)} RSD</b>.`;
+    const lf = E&&E.type==="lok" ? isLok(E.obj) : ()=>true, p = sum(state.pazari.filter(x=>inP(x,P)&&lf(x)),x=>x.iznos), c = sum(state.troskovi.filter(x=>inP(x,P)&&lf(x)),x=>x.iznos);
+    return `${E&&E.type==="lok"?`<b>${esc(s.lokali[E.obj])}</b>, ${P.label}`:P.label[0].toUpperCase()+P.label.slice(1)}: pazar ${M(p)}, troškovi ${M(c)}, razlika <b class="${p-c>=0?"pos":"neg"}">${fmt(p-c)} RSD</b>.`;
   }
   if (has("pazar","promet","naplat","utrz")){
     const rows = state.pazari.filter(x=>inP(x,P) && (!E || E.type!=="lok" || x.lokal===E.obj));
@@ -1956,9 +2029,9 @@ function answerLocal(q){
       + (days>1 ? `<br>${days} dana sa unosom, prosečno ${fmt(tot/days)} RSD dnevno.` : "");
   }
   if (has("trosk","potros","trosi","izdat","rashod") || (E && E.type==="kat")){
-    const rows = state.troskovi.filter(x=>inP(x,P) && (!E || E.type!=="kat" || x.kategorija===E.obj)), tot = sum(rows,x=>x.iznos);
+    const rows = state.troskovi.filter(x=>inP(x,P) && (!E || E.type!=="kat" || x.kategorija===E.obj) && (!E || E.type!=="lok" || isLok(E.obj)(x))), tot = sum(rows,x=>x.iznos);
     const by = {}; rows.forEach(x=>by[x.kategorija]=(by[x.kategorija]||0)+(Number(x.iznos)||0));
-    return `Troškovi ${E&&E.type==="kat"?`za <b>${esc(E.obj)}</b> `:""}${P.label}: ${M(tot)}.`
+    return `Troškovi ${E&&E.type==="lok"?`za lokal <b>${esc(s.lokali[E.obj])}</b> `:""}${E&&E.type==="kat"?`za <b>${esc(E.obj)}</b> `:""}${P.label}: ${M(tot)}.`
       + (!(E&&E.type==="kat") && tot ? `<br>${Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`${esc(k)}: ${fmt(v)}`).join(" · ")}` : "");
   }
   if (has("avans","plat","radnik","radnic","zaposlen")){
@@ -2547,6 +2620,7 @@ function render(){
   $("#main").innerHTML = views[ui.tab]() + (ui.picker ? pickerView() : "") + (ui.edit ? editView() : "");
   enhanceDates($("#main"));
   if ($("#pk-body")) $("#pk-body").scrollTop = pkScroll;
+  const sg = $("#main .seg>div"), so = sg && sg.querySelector("[aria-pressed=true]"); if (so) sg.scrollLeft = so.offsetLeft+so.offsetWidth/2-sg.clientWidth/2;
   const msgs = $("#msgs"); if (msgs) msgs.scrollTop = msgs.scrollHeight;
   Object.entries(keep).forEach(([id,v])=>{ const el=document.getElementById(id); if(el && id!=="month" && id!=="im-q") el.value=v; });
   if (focusId && $("#main").querySelector("#"+CSS.escape(focusId))){ const el=document.getElementById(focusId); el.focus(); try{ if(selStart!=null) el.setSelectionRange(selStart,selStart);}catch(e){} }
@@ -2585,6 +2659,7 @@ document.addEventListener("click", e=>{
   if (b.dataset.res!==undefined){ const r=$("#results")._res[+b.dataset.res]; $("#results").hidden=true; $("#q").value="";
     if (r.open) ui.open[r.open]=true; if (r.tab==="imenik") ui.imq=r.q||""; setTab(r.tab); return; }
   if (b.dataset.tab){ setTab(b.dataset.tab); return; }
+  if (b.dataset.lokal!==undefined){ setLokal(b.dataset.lokal); return; }
   if (b.dataset.toggle){ ui.open[b.dataset.toggle]=!ui.open[b.dataset.toggle]; render(); return; }
   if (b.dataset.askdel){ ui.confirm=b.dataset.askdel; render(); return; }
   if (b.hasAttribute("data-cancel")){ ui.confirm=null; render(); return; }
@@ -2644,6 +2719,9 @@ document.addEventListener("toggle", e=>{ if (e.target.matches && e.target.matche
 document.addEventListener("change", e=>{
   const el=e.target;
   if (el.id==="month"){ ui.month = el.value || thisMonth(); render(); return; }
+  if (el.id==="tr-dug"){ ui.trDug = el.checked; if (!state.dobavljaci.length) ui.trDob = "new"; render(); return; }
+  if (el.id==="tr-dob"){ ui.trDob = el.value; render(); if (ui.trDob==="new") $("#tr-dobn")?.focus(); return; }
+  if (el.id==="tr-val"){ ui.trVal = el.value; render(); return; }
   if (el.id==="tr-dkat"){ ui.trKat = el.value; render(); return; }
   if (el.classList.contains("dpick")){ const t = el.closest(".dwrap").querySelector("[data-date]"); if (el.value){ t.value = fdate(el.value); t.dispatchEvent(new Event("change",{bubbles:true})); } return; }
   if (el.dataset.date){ const iso = isoDate(el.value); if (iso) el.value = fdate(iso); else if (el.value.trim()) toast("Datum upišite kao dd/mm/gggg, npr. 05/12/2026"); return; }
@@ -2698,8 +2776,18 @@ document.addEventListener("submit", async e=>{
     clear("pz-got","pz-kar","pz-pre","pz-nap"); toast("Pazar dodat"); render(); }
   else if (f.id==="f-lokali"){ await saveMain({lokali:[0,1,2].map(i=>val("lk-"+i)||("Lokal "+(i+1)))}); toast("Nazivi sačuvani"); }
   else if (f.id==="f-trosak"){ const iz=amount("tr-iznos"); if(iz==null) return; const lk=val("tr-lokal");
-    await put("troskovi",uid(),{datum:val("tr-datum"),kategorija:val("tr-kat"),lokal:lk===""?"":+lk,iznos:iz,opis:val("tr-opis"),kreirano:Date.now()});
-    clear("tr-iznos","tr-opis"); toast("Trošak dodat"); render(); }
+    const doc = {datum:val("tr-datum"),kategorija:val("tr-kat"),lokal:lk===""?"":+lk,iznos:iz,opis:val("tr-opis"),kreirano:Date.now()}, id = uid();
+    if (!$("#tr-dug")?.checked){ await put("troskovi",id,doc); clear("tr-iznos","tr-opis"); toast("Trošak dodat"); render(); return; }
+    const cur = val("tr-val"), k = rate(cur), broj = val("tr-br"), dosp = val("tr-dosp"), nn = val("tr-dobn"), rid = uid();
+    if (!k){ toast("Nema kursa za "+cur+". Upišite ga na strani Kursna lista."); return; }
+    let sid = val("tr-dob"), naziv = (state.dobavljaci.find(d=>d.id===sid)||{}).naziv;
+    if (!sid){ toast("Izaberite dobavljača"); $("#tr-dob").focus(); return; }
+    if (sid==="new"){ if (!nn){ toast("Upišite naziv dobavljača"); $("#tr-dobn").focus(); return; }
+      const same = state.dobavljaci.find(d=>(d.naziv||"").trim().toLowerCase()===nn.toLowerCase());
+      sid = same ? same.id : uid(); naziv = same ? same.naziv : nn; if (!same) await put("dobavljaci",sid,{naziv:nn,kreirano:Date.now()}); }
+    await put("racuni",rid,{dobavljac:sid,datum:doc.datum,broj,iznos:iz,valuta:cur,dospece:dosp,trosak:id,kreirano:Date.now()});
+    await put("troskovi",id,{...doc, iznos:Math.round(iz*k*100)/100, opis:[doc.opis, naziv+(broj?", račun "+broj:"")].filter(Boolean).join(" · "), racun:rid});
+    clear("tr-iznos","tr-opis","tr-br","tr-dosp"); ui.trDug = false; ui.trVal = ui.trDob = ""; toast("Dodat trošak i dug: "+naziv); render(); }
   else if (f.id==="f-kat"){ const n=val("kat-new"); if(!n) return; const s=settings();
     if (s.kategorije.some(c=>c.toLowerCase()===n.toLowerCase())){ toast("Ta vrsta već postoji"); return; }
     clear("kat-new"); await saveMain({kategorije:[...s.kategorije,n]}); toast("Dodato: "+n); }
